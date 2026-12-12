@@ -242,15 +242,50 @@ type XMLParameter struct {
 // celsius
 // </parameter>
 // </function>
+
+func escapeInvalidXMLChars(s string) (string, map[string]string) {
+	var out strings.Builder
+	replacements := make(map[string]string)
+	for _, r := range s {
+		if (r < 0x20 && r != '\t' && r != '\n' && r != '\r') || r == 0xFFFE || r == 0xFFFF {
+			token := fmt.Sprintf("OLLAMA_XML_CHAR_%X_", r)
+			for strings.Contains(s, token) {
+				token += "_"
+			}
+			replacements[token] = string(r)
+			out.WriteString(token)
+			continue
+		}
+		out.WriteRune(r)
+	}
+	return out.String(), replacements
+}
+
+func restoreInvalidXMLChars(s string, replacements map[string]string) string {
+	for token, original := range replacements {
+		s = strings.ReplaceAll(s, token, original)
+	}
+	return s
+}
+
 func parseToolCall(raw qwenEventRawToolCall, tools []api.Tool) (api.ToolCall, error) {
 	toolCall := api.ToolCall{}
 
-	xmlString := transformToXML(raw.raw)
+	// XML 1.0 rejects most control characters, including NUL. Preserve them
+	// through decoding with collision-free text placeholders, then restore
+	// the original characters in the parsed function and parameter values.
+	sanitized, replacements := escapeInvalidXMLChars(raw.raw)
+	xmlString := transformToXML(sanitized)
 
 	var functionCall XMLFunctionCall
 	err := xml.Unmarshal([]byte(xmlString), &functionCall)
 	if err != nil {
 		return api.ToolCall{}, err
+	}
+	functionCall.Name = restoreInvalidXMLChars(functionCall.Name, replacements)
+	for i := range functionCall.Parameters {
+		functionCall.Parameters[i].Name = restoreInvalidXMLChars(functionCall.Parameters[i].Name, replacements)
+		functionCall.Parameters[i].Value = restoreInvalidXMLChars(functionCall.Parameters[i].Value, replacements)
 	}
 
 	toolCall.Function = api.ToolCallFunction{
