@@ -1327,3 +1327,27 @@ func TestOverlapFunction(t *testing.T) {
 		})
 	}
 }
+
+
+func TestQwen3CoderParserPreservesXMLInvalidControlCharacters(t *testing.T) {
+	for _, control := range []string{"\\x00", "\\x01", "\\x0b"} {
+		t.Run(fmt.Sprintf("control_%02x", control[1]), func(t *testing.T) {
+			value := "before" + control + "after"
+			raw := "<function=write><parameter=content>" + value + "</parameter></function>"
+			got, err := parseToolCall(qwenEventRawToolCall{raw: raw}, nil)
+			if err != nil {
+				t.Fatalf("parseToolCall() error = %v", err)
+			}
+
+			want := api.ToolCall{
+				Function: api.ToolCallFunction{
+					Name:      "write",
+					Arguments: testArgs(map[string]any{"content": value}),
+				},
+			}
+			if !toolCallEqual(got, want) {
+				t.Fatalf("parseToolCall() = %#v, want %#v", got, want)
+			}
+		})
+	}
+}
