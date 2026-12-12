@@ -1331,7 +1331,7 @@ func TestOverlapFunction(t *testing.T) {
 
 func TestQwen3CoderParserPreservesXMLInvalidControlCharacters(t *testing.T) {
 	for _, control := range []string{"\\x00", "\\x01", "\\x0b"} {
-		t.Run(fmt.Sprintf("control_%02x", control[1]), func(t *testing.T) {
+		t.Run(fmt.Sprintf("control_%02x", control[0]), func(t *testing.T) {
 			value := "before" + control + "after"
 			raw := "<function=write><parameter=content>" + value + "</parameter></function>"
 			got, err := parseToolCall(qwenEventRawToolCall{raw: raw}, nil)
